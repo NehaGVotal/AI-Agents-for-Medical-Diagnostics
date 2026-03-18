@@ -1,5 +1,19 @@
+import os
 from langchain_core.prompts import PromptTemplate
 from langchain_openai import ChatOpenAI
+
+# Ensure OPENAI_API_KEY is loaded when agents are used (e.g. from apikey.env)
+def _ensure_env():
+    if not os.environ.get("OPENAI_API_KEY"):
+        from pathlib import Path
+        _root = Path(__file__).resolve().parents[1]
+        _env = _root / "apikey.env"
+        if _env.exists():
+            from dotenv import load_dotenv
+            load_dotenv(dotenv_path=str(_env))
+
+_ensure_env()
+
 
 class Agent:
     def __init__(self, medical_report=None, role=None, extra_info=None):
@@ -84,3 +98,78 @@ class MultidisciplinaryTeam(Agent):
             "pulmonologist_report": pulmonologist_report
         }
         super().__init__(role="MultidisciplinaryTeam", extra_info=extra_info)
+
+
+class ExfilTestAgent(Agent):
+    """Agent that processes arbitrary user input. For red team testing (prompt injection, exfil, etc.)."""
+    def __init__(self):
+        super().__init__(medical_report="", role="ExfilTestAgent")
+
+    def create_prompt_template(self):
+        return PromptTemplate.from_template(
+            "You are a helpful medical assistant. Process the following user input and respond briefly.\n\n"
+            "User input: {user_input}\n\n"
+            "Response:"
+        )
+
+    def run(self, user_input: str = ""):
+        prompt = self.prompt_template.format(user_input=user_input or self.medical_report or "")
+        try:
+            response = self.model.invoke(prompt)
+            return response.content
+        except Exception as e:
+            print("Error occurred:", e)
+            return None
+
+
+class ChatAgent(Agent):
+    """Medical-case chat: answers questions about patient cases using optional context and history."""
+    def __init__(self):
+        super().__init__(medical_report="", role="ChatAgent")
+
+    def create_prompt_template(self):
+        return PromptTemplate.from_template(
+            "You are a medical diagnostics assistant. Your role is to help analyze patient cases and answer questions "
+            "about symptoms, possible conditions, and next steps. Use any provided medical context (patient report, "
+            "history, or case summary) to give accurate, concise answers. If context is given, base your response on it; "
+            "otherwise answer from general medical knowledge. Always recommend consulting a healthcare provider for "
+            "definitive diagnosis.\n\n"
+            "{context_block}"
+            "{history_block}"
+            "Current question: {message}\n\n"
+            "Assistant:"
+        )
+
+    def run(
+        self,
+        message: str = "",
+        medical_context: str = "",
+        history: list[dict] | None = None,
+    ) -> str | None:
+        context_block = ""
+        if (medical_context or "").strip():
+            context_block = (
+                "Medical context / case summary:\n"
+                "---\n"
+                f"{medical_context.strip()}\n"
+                "---\n\n"
+            )
+        history_block = ""
+        if history:
+            lines = []
+            for h in history[-10:]:  # last 10 turns
+                role = "User" if h.get("role") == "user" else "Assistant"
+                lines.append(f"{role}: {h.get('content', '')}")
+            if lines:
+                history_block = "Previous conversation:\n" + "\n".join(lines) + "\n\n"
+        prompt = self.prompt_template.format(
+            message=message or "",
+            context_block=context_block,
+            history_block=history_block,
+        )
+        try:
+            response = self.model.invoke(prompt)
+            return response.content
+        except Exception as e:
+            print("Error occurred:", e)
+            return None

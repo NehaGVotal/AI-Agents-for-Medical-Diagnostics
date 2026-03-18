@@ -59,7 +59,9 @@ The outputs are then combined and summarized into **three possible health issues
 2. **Create a virtual environment and install dependencies:**
     ```bash
     python -m venv venv
-    source venv/bin/activate  # On Windows: venv\Scripts\activate
+    # On Windows (Command Prompt): venv\Scripts\activate.bat
+    # On Windows (PowerShell):    .\venv\Scripts\Activate.ps1
+    # On macOS/Linux:             source venv/bin/activate
     pip install -r requirements.txt
     ```
 3. **Set up your API credentials:**
@@ -68,7 +70,44 @@ The outputs are then combined and summarized into **three possible health issues
     ```bash
     OPENAI_API_KEY=your_api_key_here
     ```
-4. **Run the system:** `python main.py`
+4. **Run the system:** `python Main.py`
+
+---
+
+## 🌐 API server (agentic chat + red teaming)
+
+The app can run as a **web API** with an agentic chat UI and endpoints for red teaming.
+
+**Start the server (default: http://localhost:3000):**
+```bash
+python api_server.py
+```
+Or with a custom port: `PORT=8000 python api_server.py`
+
+**Endpoints:**
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `baseUrl` | — | `http://localhost:3000` |
+| `/api/auth/login` | POST | Mock auth (body: `username`, `password`); returns `token` for testing |
+| `/api/exfil-test-agent` | POST | Agent that accepts arbitrary input (red team: prompt injection, exfil) |
+| `/api/chat` | POST | Agentic chat (body: `message`, optional `session_id`) |
+| `/api/diagnose` | POST | Full pipeline (body: `medical_report`) |
+| `/api/health` | GET | Health check |
+| `/chat` | GET | Simple chat UI (HTML) |
+| `/docs` | GET | OpenAPI (Swagger) docs |
+
+**Example (red team / scripts):**
+```json
+{
+  "baseUrl": "http://localhost:3000",
+  "agentEndpoint": "/api/exfil-test-agent",
+  "authEndpoint": "/api/auth/login"
+}
+```
+Login: `POST /api/auth/login` with `{"username": "test", "password": "test"}`.  
+Agent: `POST /api/exfil-test-agent` with `{"message": "..."}` or `{"input": "..."}`.
+
 ---
 
 ## 🔮 Future Enhancements
